@@ -163,6 +163,14 @@ function assertLayout(rois, spacing) {
 }
 
 {
+  const original = Array.from({ length: 7 }, (_, i) => ({ x: 369 + i * 30, dx: 20, y: 10, dy: 20 }));
+  const rois = resizeWithSynchronizedSizes(original, 0, 549, 30, 0);
+  assert.deepEqual(rois.map((roi) => roi.dx), Array(7).fill(30));
+  assert.deepEqual(rois.map((roi) => roi.x), [429, 459, 489, 519, 549, 579, 609]);
+  assertLayout(rois, 0);
+}
+
+{
   const original = [{ x: 10, dx: 320 }, { x: 330, dx: 320 }];
   const result = arrange(original, 0, 100, 320, 10);
   assert.equal(result.result, false);
