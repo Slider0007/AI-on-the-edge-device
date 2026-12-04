@@ -671,8 +671,9 @@
           }
           rect.startX = document.getElementById('refx').value;
           rect.startY = document.getElementById('refy').value;
-          if (lockSpaceEquidistant) {
-            makeX_SpaceEquidistant();
+          if (lockSpaceEquidistant && !makeX_SpaceEquidistant()) {
+            RefreshROI();
+            return;
           }
           RefreshDraw();
         }
@@ -711,8 +712,9 @@
           }
           rect.startX = document.getElementById('refx').value;
           rect.startY = document.getElementById('refy').value;
-          if (lockSpaceEquidistant) {
-            makeX_SpaceEquidistant();
+          if (lockSpaceEquidistant && !makeX_SpaceEquidistant()) {
+            RefreshROI();
+            return;
           }
           RefreshDraw();
         }
@@ -746,35 +748,76 @@
     }
 
     function makeX_SpaceEquidistant() {
-      if (jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi.length <= 1) {
-        // Only one or no number
-        return;
+      const rois = jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi;
+      if (rois.length <= 1) {
+        return true;
       }
-      if (roiSelected == 0) {
-        // First number
-        for (let i = 1; i < jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi.length; i++) {
-          jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi[i].x =
-            parseInt(jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi[i - 1].x) +
-            parseInt(jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi[i - 1].dx) +
-            parseInt(space);
-        }
-      } else {
-        // In between
-        for (let i = roiSelected - 1; i >= 0; i--) {
-          // left side
-          jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi[i].x =
-            parseInt(jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi[i + 1].x) -
-            parseInt(jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi[i].dx) -
-            parseInt(space);
-        }
-        for (let i = roiSelected + 1; i < jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi.length; i++) {
-          // right side
-          jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi[i].x =
-            parseInt(jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi[i - 1].x) +
-            parseInt(jsonConfigModifiedDelta.digit.sequence[sequenceSelection.selectedIndex].roi[i - 1].dx) +
-            parseInt(space);
-        }
+
+      const imageWidth = 640;
+      const requestedX = Number.parseInt(rect.startX, 10);
+      const requestedWidth = Number.parseInt(rect.w, 10);
+      const requestedSpace = Number.parseInt(space, 10);
+      if (
+        !Number.isInteger(roiSelected) ||
+        roiSelected < 0 ||
+        roiSelected >= rois.length ||
+        !Number.isFinite(requestedX) ||
+        !Number.isFinite(requestedWidth) ||
+        !Number.isFinite(requestedSpace) ||
+        requestedSpace < 0
+      ) {
+        firework.launch('The digit ROIs could not be arranged. Check their position, width, and spacing.', 'warning', 5000);
+        return false;
       }
+
+      const widths = rois.map((roi, i) => (i === roiSelected ? requestedWidth : Number.parseInt(roi.dx, 10)));
+      if (widths.some((width) => !Number.isFinite(width) || width < 1 || width > imageWidth - 2)) {
+        firework.launch('The digit ROIs do not fit inside the image.', 'warning', 5000);
+        return false;
+      }
+
+      const maxSpace = Math.floor((imageWidth - 2 - widths.reduce((sum, width) => sum + width, 0)) / (rois.length - 1));
+      if (maxSpace < 0) {
+        firework.launch('The digit ROIs do not fit inside the image.', 'warning', 5000);
+        return false;
+      }
+
+      const actualSpace = Math.min(requestedSpace, maxSpace);
+      const offsets = Array(rois.length).fill(0);
+      for (let i = roiSelected + 1; i < rois.length; i++) {
+        offsets[i] = offsets[i - 1] + widths[i - 1] + actualSpace;
+      }
+      for (let i = roiSelected - 1; i >= 0; i--) {
+        offsets[i] = offsets[i + 1] - widths[i] - actualSpace;
+      }
+
+      let minAnchor = Number.NEGATIVE_INFINITY;
+      let maxAnchor = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < rois.length; i++) {
+        minAnchor = Math.max(minAnchor, 1 - offsets[i]);
+        maxAnchor = Math.min(maxAnchor, imageWidth - widths[i] - 1 - offsets[i]);
+      }
+      if (minAnchor > maxAnchor) {
+        firework.launch('The digit ROIs do not fit inside the image.', 'warning', 5000);
+        return false;
+      }
+
+      const anchor = Math.max(minAnchor, Math.min(requestedX, maxAnchor));
+      for (let i = 0; i < rois.length; i++) {
+        rois[i].x = anchor + offsets[i];
+      }
+
+      rect.startX = anchor;
+      document.getElementById('refx').value = anchor;
+      if (actualSpace !== requestedSpace) {
+        space = actualSpace;
+        document.getElementById('space').value = actualSpace;
+      }
+      if (anchor !== requestedX || actualSpace !== requestedSpace) {
+        firework.launch('The spacing or group position was adjusted to keep every ROI inside the image.', 'warning', 5000);
+      }
+
+      return true;
     }
 
     function fillSequenceSelectionOptions(selectedSequence) {

@@ -18,3 +18,10 @@ next-cycle recovery, and disabled/disconnected behavior.
 This test does not exercise ESP-IDF task scheduling, MQTT acknowledgements,
 physical network reconnection, or Home Assistant. A target firmware build and
 an integration test remain separate verification steps.
+
+The Number Sequences ROI spacing regression can be run with Node.js from the
+repository root:
+
+```sh
+node code/test/host/test_roi_spacing.js
+```
