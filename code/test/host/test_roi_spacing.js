@@ -22,6 +22,8 @@ function extractFunction(source, functionName) {
 }
 
 const makeXFunction = extractFunction(html, 'makeX_SpaceEquidistant');
+const resizeFunction = extractFunction(html, 'onValueManualChangedDx');
+const refreshDrawFunction = extractFunction(html, 'RefreshDraw');
 
 function arrange(rois, selectedIndex, selectedX, selectedWidth, spacing) {
   const warnings = [];
@@ -34,6 +36,7 @@ function arrange(rois, selectedIndex, selectedX, selectedWidth, spacing) {
     sequenceSelection: { selectedIndex: 0 },
     roiSelected: selectedIndex,
     rect: { startX: selectedX, w: selectedWidth },
+    lockSizeDigit: false,
     space: spacing,
     document: { getElementById: (id) => elements[id] },
     firework: { launch: (message) => warnings.push(message) },
@@ -49,6 +52,54 @@ function arrange(rois, selectedIndex, selectedX, selectedWidth, spacing) {
     elements,
     warnings,
   };
+}
+
+function resizeWithSynchronizedSizes(rois, selectedIndex, selectedX, selectedWidth, spacing) {
+  const elements = {
+    refx: { value: selectedX },
+    refy: { value: 10 },
+    refdx: { value: selectedWidth },
+    refdy: { value: 20 },
+    space: { value: spacing },
+    saveconfig: { disabled: true },
+    digitProcessing: { checked: true },
+    showDigitAnalogROI: { checked: false },
+    showSelectedROIOnly: { checked: false },
+    analogProcessing: { checked: false },
+  };
+  const drawingContext = {
+    clearRect() {},
+    drawImage() {},
+    strokeRect() {},
+    setLineDash() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() {},
+  };
+  const context = {
+    jsonConfigModifiedDelta: { digit: { sequence: [{ roi: rois.map((roi) => ({ ...roi })) }] } },
+    sequenceSelection: { selectedIndex: 0 },
+    typeSelection: { value: 'digit' },
+    roiSelected: selectedIndex,
+    rect: { startX: selectedX, startY: 10, w: selectedWidth, h: 20 },
+    lockSizeDigit: true,
+    lockAspectRatio: false,
+    lockSpaceEquidistant: true,
+    drag: false,
+    space: spacing,
+    canvas: { width: 640, height: 480 },
+    imageObj: {},
+    context: drawingContext,
+    document: { getElementById: (id) => elements[id] },
+    firework: { launch() {} },
+    drawTextBG() {},
+    RefreshROI() {},
+  };
+
+  vm.runInNewContext(`${makeXFunction}\n${resizeFunction}\n${refreshDrawFunction}`, context);
+  context.onValueManualChangedDx();
+  return context.jsonConfigModifiedDelta.digit.sequence[0].roi;
 }
 
 function assertLayout(rois, spacing) {
@@ -101,6 +152,14 @@ function assertLayout(rois, spacing) {
   const result = arrange([{ x: 10, dx: 20 }, { x: 40, dx: 20 }], 0, 100, 30, 10);
   assert.equal(result.result, true);
   assert.deepEqual(result.rois.map((roi) => [roi.x, roi.dx]), [[100, 20], [140, 20]]);
+}
+
+{
+  const original = Array.from({ length: 7 }, (_, i) => ({ x: 369 + i * 30, dx: 20, y: 10, dy: 20 }));
+  const rois = resizeWithSynchronizedSizes(original, 0, 549, 30, 10);
+  assert.deepEqual(rois.map((roi) => roi.dx), Array(7).fill(30));
+  assert.deepEqual(rois.map((roi) => roi.x), [369, 409, 449, 489, 529, 569, 609]);
+  assertLayout(rois, 10);
 }
 
 {

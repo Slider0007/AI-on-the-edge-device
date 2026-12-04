@@ -770,7 +770,9 @@
         return false;
       }
 
-      const widths = rois.map((roi, i) => (i === roiSelected ? requestedWidth : Number.parseInt(roi.dx, 10)));
+      const widths = rois.map((roi, i) =>
+        lockSizeDigit || i === roiSelected ? requestedWidth : Number.parseInt(roi.dx, 10),
+      );
       if (widths.some((width) => !Number.isFinite(width) || width < 1 || width > imageWidth - 2)) {
         firework.launch('The digit ROIs do not fit inside the image.', 'warning', 5000);
         return false;
